@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Reflex Master</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #222; color: white; }
+        #game-area { width: 300px; height: 300px; background: red; margin: 20px auto; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; user-select: none;}
+        .green { background: #00ff00 !important; color: black !important; }
+        table { margin: 20px auto; border-collapse: collapse; width: 50%; }
+        th, td { border: 1px solid #555; padding: 8px; }
+    </style>
+</head>
+<body>
+    <h1>Reflex Master ⚡</h1>
+    <p>¡Haz clic cuando el círculo se ponga VERDE!</p>
+    <div id="game-area" onclick="handleClick()">ESPERA...</div>
+    <input type="text" id="username" placeholder="Tu nombre" style="padding:10px;">
+    
+    <h2>🏆 Ranking Top 10</h2>
+    <table id="ranking-table">
+        <thead><tr><th>Jugador</th><th>Tiempo (ms)</th></tr></thead>
+        <tbody id="ranking-body"></tbody>
+    </table>
+
+    <script>
+        const API_URL = "http://localhost:8000"; // Cambiar esto al subir a la nube
+        let startTime;
+        let waiting = true;
+        const area = document.getElementById('game-area');
+
+        function startGame() {
+            area.style.background = "red";
+            area.innerText = "ESPERA...";
+            area.classList.remove("green");
+            waiting = true;
+            const delay = Math.random() * 2000 + 1000; // 1 a 3 segundos
+            setTimeout(() => {
+                area.style.background = "#00ff00";
+                area.innerText = "¡YA!";
+                area.classList.add("green");
+                startTime = Date.now();
+                waiting = false;
+            }, delay);
+        }
+
+        function handleClick() {
+            if (waiting) {
+                if(area.innerText !== "¡GANA!") alert("¡Muy rápido! Espera al verde.");
+                return;
+            }
+            const reactionTime = Date.now() - startTime;
+            area.innerText = `${reactionTime} ms`;
+            waiting = true;
+            
+            const name = document.getElementById('username').value || "Anonimo";
+            saveScore(name, reactionTime);
+            setTimeout(startGame, 2000);
+        }
+
+        async function saveScore(name, time) {
+            await fetch(`${API_URL}/score?name=${name}&time_ms=${time}`, { method: 'POST' });
+            loadRanking();
+        }
+
+        async function loadRanking() {
+            const res = await fetch(`${API_URL}/ranking`);
+            const data = await res.json();
+            const tbody = document.getElementById('ranking-body');
+            tbody.innerHTML = data.map(entry => `<tr><td>${entry.name}</td><td>${entry.time}</td></tr>`).join('');
+        }
+
+        startGame();
+        loadRanking();
+    </script>
+</body>
+</html>

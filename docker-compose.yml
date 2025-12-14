@@ -1,0 +1,20 @@
+version: '3.8'
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"
+  
+  api:
+    build: ./ranking-service
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_HOST=redis-db
+    depends_on:
+      - redis-db
+
+  redis-db:
+    image: redis:alpine
+    ports:
+      - "6379:6379"

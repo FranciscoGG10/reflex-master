@@ -1,20 +1,18 @@
 version: '3.8'
 services:
+  auth_service:
+    build: ./auth_service
+    ports:
+      - "8001:8001"
+  game_service:
+    build: ./game_service
+    ports:
+      - "8002:8002"
+  score_service:
+    build: ./score_service
+    ports:
+      - "8003:8003"
   frontend:
     build: ./frontend
     ports:
-      - "80:80"
-  
-  api:
-    build: ./ranking-service
-    ports:
-      - "8000:8000"
-    environment:
-      - REDIS_HOST=redis-db
-    depends_on:
-      - redis-db
-
-  redis-db:
-    image: redis:alpine
-    ports:
-      - "6379:6379"
+      - "80:80"  # Cambiado a 80 para entrar directo con la IP

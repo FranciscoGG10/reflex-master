@@ -1,77 +1,170 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <title>Reflex Master</title>
-    <style>
-        body { font-family: sans-serif; text-align: center; background: #222; color: white; }
-        #game-area { width: 300px; height: 300px; background: red; margin: 20px auto; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; user-select: none;}
-        .green { background: #00ff00 !important; color: black !important; }
-        table { margin: 20px auto; border-collapse: collapse; width: 50%; }
-        th, td { border: 1px solid #555; padding: 8px; }
-    </style>
+<meta charset="UTF-8">
+<title>Micro-Nintendo</title>
+<style>
+body { font-family: "Segoe UI", sans-serif; background: #eef2f7; margin: 40px; text-align: center; }
+h1 { color: #e60012; }
+/* Estilo para el panel de Login */
+#loginPanel { background: white; padding: 20px; width: 300px; margin: 20px auto; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+input { display: block; width: 90%; margin: 10px auto; padding: 8px; }
+button { padding: 8px 16px; cursor: pointer; background: #e60012; color: white; border: none; border-radius: 4px; margin: 5px; }
+button:hover { background: #cc0000; }
+button.secondary { background: #666; }
+/* Juego y tablas ocultos al inicio */
+#gameArea { display: none; }
+#gameCanvas { background: #fff; border: 3px solid #e60012; cursor: pointer; display: block; margin: 0 auto; }
+table { margin: 20px auto; border-collapse: collapse; width: 300px; background: white; }
+th, td { border: 1px solid #ccc; padding: 6px; }
+</style>
 </head>
 <body>
-    <h1>Reflex Master ⚡</h1>
-    <p>¡Haz clic cuando el círculo se ponga VERDE!</p>
-    <div id="game-area" onclick="handleClick()">ESPERA...</div>
-    <input type="text" id="username" placeholder="Tu nombre" style="padding:10px;">
+<h1>Micro-Nintendo 🍄</h1>
+
+<div id="loginPanel">
+  <h3>Identifícate</h3>
+  <input id="userInput" placeholder="Usuario" value="">
+  <input id="pass" type="password" value="" placeholder="Contraseña">
+  <button onclick="login()">Iniciar Sesión</button>
+  <button class="secondary" onclick="register()">Registrarse</button>
+</div>
+
+<div id="gameArea">
+    <h3 id="gameTitle">Cargando...</h3>
+    <p>Haz clic en el cuadro para empezar/saltar</p>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
     
-    <h2>🏆 Ranking Top 10</h2>
-    <table id="ranking-table">
-        <thead><tr><th>Jugador</th><th>Tiempo (ms)</th></tr></thead>
-        <tbody id="ranking-body"></tbody>
+    <h3>🏆 Tabla de Puntuaciones</h3>
+    <button onclick="fetchScores()" style="font-size: 12px; background: #444;">Actualizar Tabla</button>
+    <table id="scoreTable">
+      <tr><th>Jugador</th><th>Puntuación</th></tr>
     </table>
+</div>
 
-    <script>
-        const API_URL = "http://localhost:8000"; // Cambiar esto al subir a la nube
-        let startTime;
-        let waiting = true;
-        const area = document.getElementById('game-area');
+<script>
+// --- DETECCIÓN AUTOMÁTICA DE IP ---
+// Esto toma la IP de la barra de direcciones del navegador
+const HOST = window.location.hostname; 
+const AUTH_URL = `http://${HOST}:8001`;
+const GAME_URL = `http://${HOST}:8002`;
+const SCORE_URL = `http://${HOST}:8003`;
 
-        function startGame() {
-            area.style.background = "red";
-            area.innerText = "ESPERA...";
-            area.classList.remove("green");
-            waiting = true;
-            const delay = Math.random() * 2000 + 1000; // 1 a 3 segundos
-            setTimeout(() => {
-                area.style.background = "#00ff00";
-                area.innerText = "¡YA!";
-                area.classList.add("green");
-                startTime = Date.now();
-                waiting = false;
-            }, delay);
-        }
+let user = null;
+let ctx = gameCanvas.getContext("2d");
+let gameActive = false, score = 0, player, coin, bomb;
 
-        function handleClick() {
-            if (waiting) {
-                if(area.innerText !== "¡GANA!") alert("¡Muy rápido! Espera al verde.");
-                return;
-            }
-            const reactionTime = Date.now() - startTime;
-            area.innerText = `${reactionTime} ms`;
-            waiting = true;
-            
-            const name = document.getElementById('username').value || "Anonimo";
-            saveScore(name, reactionTime);
-            setTimeout(startGame, 2000);
-        }
+// Elementos del DOM
+const userInput = document.getElementById("userInput");
+const pass = document.getElementById("pass");
+const loginPanel = document.getElementById("loginPanel");
+const gameArea = document.getElementById("gameArea");
+const scoreTable = document.getElementById("scoreTable");
 
-        async function saveScore(name, time) {
-            await fetch(`${API_URL}/score?name=${name}&time_ms=${time}`, { method: 'POST' });
-            loadRanking();
-        }
+// --- FUNCIONES DE AUTH ---
+function login() {
+  fetch(`${AUTH_URL}/login`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({username: userInput.value, password: pass.value})
+  }).then(r => r.json()).then(res => {
+    if (res.ok) {
+      user = res.user;
+      showGame();
+    } else alert("Error: " + res.detail);
+  }).catch(e => alert("No se pudo conectar con Auth Service (Puerto 8001)"));
+}
 
-        async function loadRanking() {
-            const res = await fetch(`${API_URL}/ranking`);
-            const data = await res.json();
-            const tbody = document.getElementById('ranking-body');
-            tbody.innerHTML = data.map(entry => `<tr><td>${entry.name}</td><td>${entry.time}</td></tr>`).join('');
-        }
+function register() {
+  fetch(`${AUTH_URL}/register`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({username: userInput.value, password: pass.value})
+  }).then(r => r.json()).then(res => {
+    if (res.ok) {
+        alert("¡Usuario creado! Ahora dale a Iniciar Sesión.");
+    } else {
+        alert("Error: " + (res.detail || "Fallo el registro"));
+    }
+  }).catch(e => alert("No se pudo conectar con Auth Service (Puerto 8001)"));
+}
 
-        startGame();
-        loadRanking();
-    </script>
+function showGame() {
+    loginPanel.style.display = "none";
+    gameArea.style.display = "block";
+    loadGameInfo();
+    fetchScores();
+}
+
+// --- FUNCIONES DE JUEGO Y SCORE ---
+function loadGameInfo() {
+  fetch(`${GAME_URL}/games`).then(r=>r.json()).then(games=>{
+    document.getElementById("gameTitle").textContent = games[0].title + " — " + games[0].description;
+  }).catch(console.error);
+}
+
+function fetchScores() {
+  fetch(`${SCORE_URL}/scores`).then(r=>r.json()).then(data=>{
+    let rows = "<tr><th>Jugador</th><th>Puntuación</th></tr>";
+    data.forEach(s => rows += `<tr><td>${s.user}</td><td>${s.score}</td></tr>`);
+    scoreTable.innerHTML = rows;
+  });
+}
+
+// --- LÓGICA DEL JUEGO (Coin Catcher) ---
+gameCanvas.addEventListener("click", () => {
+  if (!gameActive) startGame();
+});
+
+function startGame() {
+  gameActive = true;
+  score = 0;
+  player = {x: 180, y: 360, size: 20};
+  coin = {x: Math.random()*380, y: 0, size: 10};
+  bomb = {x: Math.random()*380, y: -200, size: 15};
+  requestAnimationFrame(loop);
+}
+
+function loop() {
+  if (!gameActive) return;
+  ctx.clearRect(0,0,400,400);
+
+  // Dibujar elementos
+  ctx.fillStyle="gold"; ctx.beginPath(); ctx.arc(coin.x, coin.y, coin.size, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle="red"; ctx.beginPath(); ctx.arc(bomb.x, bomb.y, bomb.size, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle="blue"; ctx.fillRect(player.x, player.y, player.size, player.size);
+
+  // Movimiento
+  coin.y += 3; bomb.y += 5;
+  if (coin.y>400) { coin.y=0; coin.x=Math.random()*380; }
+  if (bomb.y>400) { bomb.y=0; bomb.x=Math.random()*380; }
+
+  // Colisiones
+  if (Math.abs(player.x-coin.x)<20 && Math.abs(player.y-coin.y)<20) {
+    score++; coin.y=0; coin.x=Math.random()*380;
+  }
+  if (Math.abs(player.x-bomb.x)<20 && Math.abs(player.y-bomb.y)<20) {
+    gameActive=false;
+    alert(`¡Perdiste! Puntos: ${score}`);
+    saveScore();
+    return;
+  }
+
+  ctx.fillStyle="black"; ctx.font = "20px Arial"; ctx.fillText("Score: "+score, 10, 20);
+  requestAnimationFrame(loop);
+}
+
+function saveScore() {
+    fetch(`${SCORE_URL}/score`, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({user, score})
+    }).then(()=>fetchScores());
+}
+
+// Controles Teclado
+document.addEventListener("keydown", e=>{
+  if(!gameActive) return;
+  if(e.key==="ArrowLeft" && player.x>0) player.x-=20;
+  if(e.key==="ArrowRight" && player.x<380) player.x+=20;
+});
+</script>
 </body>
 </html>
